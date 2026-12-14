@@ -1,6 +1,5 @@
 // app/admin/page.js
 'use client';
-
 import { useState, useEffect } from 'react';
 import ChangePasswordForm from '@/components/ChangePasswordForm';
 import AdminContactInfoForm from '@/components/AdminContactInfoForm';

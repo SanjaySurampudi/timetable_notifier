@@ -30,8 +30,18 @@ export default function ResetPasswordPage() {
     async function verifyRecovery() {
       try {
         const params = new URLSearchParams(window.location.search);
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+
         const code = params.get('code');
-        const urlError = params.get('error_description') || params.get('error');
+        const tokenHash = params.get('token_hash');
+        const type = params.get('type') || hashParams.get('type');
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        const urlError =
+          params.get('error_description') ||
+          params.get('error') ||
+          hashParams.get('error_description') ||
+          hashParams.get('error');
 
         if (urlError) {
           if (active) {
@@ -46,6 +56,44 @@ export default function ResetPasswordPage() {
           if (exchangeErr) {
             if (active) {
               setError(exchangeErr.message || 'Recovery link is invalid or has expired.');
+              setCheckingLink(false);
+            }
+            return;
+          }
+          if (active) {
+            setHasRecoverySession(true);
+            setCheckingLink(false);
+          }
+          return;
+        }
+
+        if (tokenHash && type === 'recovery') {
+          const { error: otpErr } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: 'recovery',
+          });
+          if (otpErr) {
+            if (active) {
+              setError(otpErr.message || 'Recovery link is invalid or has expired.');
+              setCheckingLink(false);
+            }
+            return;
+          }
+          if (active) {
+            setHasRecoverySession(true);
+            setCheckingLink(false);
+          }
+          return;
+        }
+
+        if (accessToken && refreshToken) {
+          const { error: sessionErr } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (sessionErr) {
+            if (active) {
+              setError(sessionErr.message || 'Recovery link is invalid or has expired.');
               setCheckingLink(false);
             }
             return;

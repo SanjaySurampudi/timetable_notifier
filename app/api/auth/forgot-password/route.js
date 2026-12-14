@@ -4,6 +4,39 @@ import { supabase, getSupabaseAdmin } from '@/lib/supabase';
 
 const VALID_ROLES = ['user', 'pre_admin', 'admin'];
 
+function getSiteOrigin(request) {
+  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configuredUrl) {
+    return configuredUrl.replace(/\/+$/, '');
+  }
+
+  const originHeader = request.headers.get('origin');
+  if (originHeader && originHeader !== 'null') {
+    return originHeader.replace(/\/+$/, '');
+  }
+
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  if (forwardedHost) {
+    const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+
+  const host = request.headers.get('host');
+  if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+    return `https://${host}`;
+  }
+
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+
+  return new URL(request.url).origin;
+}
+
 async function findAccountByIdentifier(supabaseAdmin, table, identifier) {
   const { data: byRoll } = await supabaseAdmin
     .from(table)
@@ -55,9 +88,7 @@ export async function POST(request) {
         );
       }
 
-      const origin =
-        request.headers.get('origin') ||
-        new URL(request.url).origin;
+      const origin = getSiteOrigin(request);
 
       const { error } = await supabase.auth.resetPasswordForEmail(identifier, {
         redirectTo: `${origin}/reset-password`,

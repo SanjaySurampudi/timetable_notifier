@@ -28,6 +28,15 @@ export default function HomePage() {
 
   // 1. Verify User/Role Session first
   useEffect(() => {
+    // Forward Supabase password-recovery fallback redirects to /reset-password
+    if (
+      window.location.hash.includes('type=recovery') ||
+      window.location.search.includes('type=recovery')
+    ) {
+      window.location.replace(`/reset-password${window.location.search}${window.location.hash}`);
+      return;
+    }
+
     fetch('/api/auth/session')
       .then((res) => res.json())
       .then((data) => {

@@ -1,20 +1,67 @@
 'use client';
 
 import { useState } from 'react';
-import { Mail, Loader2, X, CheckCircle2 } from 'lucide-react';
+import { Mail, User, UserCheck, Shield, Loader2, X, CheckCircle2 } from 'lucide-react';
 
-export default function ForgotPasswordForm({ onClose }) {
+const ROLE_CONFIG = {
+  user: {
+    label: 'User',
+    title: 'Reset User Password',
+    description:
+      'Enter your college roll number or email. A password reset request will be sent to the administrator.',
+    inputLabel: 'Roll Number or College Email',
+    placeholder: 'e.g. 210030010 or student@college.edu',
+    inputType: 'text',
+    submitText: 'Request Password Reset',
+  },
+  pre_admin: {
+    label: 'Pre-Admin',
+    title: 'Reset Pre-Admin Password',
+    description:
+      'Enter your Pre-Admin roll number or college email. A password reset request will be sent to the administrator.',
+    inputLabel: 'Roll Number or College Email',
+    placeholder: 'e.g. 210030010 or editor@college.edu',
+    inputType: 'text',
+    submitText: 'Request Password Reset',
+  },
+  admin: {
+    label: 'Admin',
+    title: 'Reset Admin Password',
+    description:
+      'Enter your Admin email address and we will send you a password reset link.',
+    inputLabel: 'Admin Email Address',
+    placeholder: 'e.g. admin@college.edu',
+    inputType: 'email',
+    submitText: 'Send Reset Link',
+  },
+};
+
+export default function ForgotPasswordForm({ initialRole = 'user', contactInfo = null, onClose }) {
+  const [role, setRole] = useState(ROLE_CONFIG[initialRole] ? initialRole : 'user');
   const [identifier, setIdentifier] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  const cfg = ROLE_CONFIG[role];
+
+  const handleRoleSwitch = (nextRole) => {
+    setRole(nextRole);
+    setIdentifier('');
+    setError('');
+    setMessage('');
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setMessage('');
     if (!identifier.trim()) {
-      setError('Please enter your email or roll number.');
+      setError(
+        role === 'admin'
+          ? 'Please enter your admin email address.'
+          : 'Please enter your email or roll number.'
+      );
       return;
     }
 
@@ -23,11 +70,11 @@ export default function ForgotPasswordForm({ onClose }) {
       const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: identifier.trim() }),
+        body: JSON.stringify({ role, identifier: identifier.trim() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Request failed');
-      setMessage(data.message || 'Reset instructions sent.');
+      setMessage(data.message || 'Reset request processed.');
     } catch (err) {
       console.error(err);
       setError(err.message || 'Something went wrong. Please try again.');
@@ -44,16 +91,50 @@ export default function ForgotPasswordForm({ onClose }) {
         </button>
 
         <div className="modal-header">
-          <h3>Reset Password</h3>
-          <p className="text-secondary text-sm">
-            Enter your college email address or roll number below, and we will send you a reset link if the account exists.
-          </p>
+          <h3>{cfg.title}</h3>
+          <p className="text-secondary text-sm">{cfg.description}</p>
+        </div>
+
+        {/* Role Selector Tabs */}
+        <div className="modal-role-tabs" role="tablist" aria-label="Select account role">
+          <button
+            type="button"
+            onClick={() => handleRoleSwitch('user')}
+            className={`modal-tab-btn ${role === 'user' ? 'active' : ''}`}
+          >
+            <User size={14} />
+            <span>User</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleRoleSwitch('pre_admin')}
+            className={`modal-tab-btn ${role === 'pre_admin' ? 'active' : ''}`}
+          >
+            <UserCheck size={14} />
+            <span>Pre-Admin</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleRoleSwitch('admin')}
+            className={`modal-tab-btn ${role === 'admin' ? 'active' : ''}`}
+          >
+            <Shield size={14} />
+            <span>Admin</span>
+          </button>
         </div>
 
         {message ? (
           <div className="success-state">
             <CheckCircle2 size={40} className="success-icon" />
             <p className="success-text">{message}</p>
+            {role !== 'admin' && (contactInfo?.email || contactInfo?.phone) && (
+              <p className="contact-hint text-secondary text-sm">
+                Need urgent help? Contact Admin:{' '}
+                {contactInfo.email && <strong>{contactInfo.email}</strong>}
+                {contactInfo.email && contactInfo.phone ? ' · ' : ''}
+                {contactInfo.phone && <span>{contactInfo.phone}</span>}
+              </p>
+            )}
             <button className="btn btn-secondary mt-4 w-full" onClick={onClose}>
               Close Window
             </button>
@@ -63,16 +144,20 @@ export default function ForgotPasswordForm({ onClose }) {
             {error && <p className="error-text text-sm mb-2">{error}</p>}
             <div className="form-group">
               <label className="form-label" htmlFor="forgot-identifier">
-                Email or Roll Number
+                {cfg.inputLabel}
               </label>
               <div className="input-with-icon">
-                <Mail size={16} className="input-icon" />
+                {role === 'admin' ? (
+                  <Mail size={16} className="input-icon" />
+                ) : (
+                  <User size={16} className="input-icon" />
+                )}
                 <input
                   id="forgot-identifier"
-                  type="text"
+                  type={cfg.inputType}
                   required
                   className="form-input"
-                  placeholder="e.g. 210030010 or roll@college.edu"
+                  placeholder={cfg.placeholder}
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   disabled={loading}
@@ -90,7 +175,7 @@ export default function ForgotPasswordForm({ onClose }) {
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading ? <Loader2 className="animate-spin" size={16} /> : 'Send Reset Link'}
+                {loading ? <Loader2 className="animate-spin" size={16} /> : cfg.submitText}
               </button>
             </div>
           </form>
@@ -138,13 +223,50 @@ export default function ForgotPasswordForm({ onClose }) {
         }
 
         .modal-header {
-          margin-bottom: 24px;
+          margin-bottom: 18px;
           text-align: center;
         }
 
         .modal-header h3 {
           font-size: 1.3rem;
           margin-bottom: 8px;
+        }
+
+        .modal-role-tabs {
+          display: flex;
+          background: rgba(10, 14, 23, 0.55);
+          border: 1px solid var(--glass-border);
+          padding: 4px;
+          border-radius: var(--radius-md);
+          margin-bottom: 20px;
+          gap: 4px;
+        }
+
+        .modal-tab-btn {
+          flex: 1;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+          background: transparent;
+          border: 1px solid transparent;
+          color: var(--text-secondary);
+          padding: 7px 6px;
+          font-size: 0.8rem;
+          font-weight: 600;
+          cursor: pointer;
+          border-radius: var(--radius-sm);
+          transition: all var(--transition-fast);
+        }
+
+        .modal-tab-btn:hover {
+          color: var(--text-primary);
+        }
+
+        .modal-tab-btn.active {
+          background: var(--accent-primary-glow);
+          color: var(--accent-secondary);
+          border-color: var(--accent-primary);
         }
 
         .modal-form {
@@ -203,6 +325,15 @@ export default function ForgotPasswordForm({ onClose }) {
           line-height: 1.6;
         }
 
+        .contact-hint {
+          margin-top: 12px;
+          padding: 8px 12px;
+          border-radius: var(--radius-sm);
+          background: rgba(255, 255, 255, 0.03);
+          border: 1px solid var(--glass-border);
+          font-size: 0.82rem;
+        }
+
         .modal-actions {
           display: flex;
           justify-content: flex-end;
@@ -223,7 +354,7 @@ export default function ForgotPasswordForm({ onClose }) {
         .animate-spin {
           animation: spin 1s linear infinite;
         }
-        
+
         .mt-4 { margin-top: 16px; }
         .w-full { width: 100%; }
       `}</style>

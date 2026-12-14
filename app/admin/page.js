@@ -2,7 +2,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import ForgotPasswordForm from '@/components/ForgotPasswordForm';
 import ChangePasswordForm from '@/components/ChangePasswordForm';
 import AdminContactInfoForm from '@/components/AdminContactInfoForm';
 import AppSettingsForm from '@/components/AppSettingsForm';
@@ -18,7 +17,10 @@ import {
   Plus,
   Trash2,
   AlertTriangle,
-  RefreshCw
+  RefreshCw,
+  KeyRound,
+  Check,
+  X
 } from 'lucide-react';
 import ClassManager from '@/components/ClassManager';
 import AdminUpload from '@/components/AdminUpload';
@@ -52,6 +54,10 @@ export default function AdminPage() {
   const [uEmail, setUEmail] = useState('');
   const [uPassword, setUPassword] = useState('');
   const [addingU, setAddingU] = useState(false);
+
+  // Inline Password Reset State for Pre-Admins & Users
+  const [resetTarget, setResetTarget] = useState(null); // { role: 'pre_admin' | 'user', id, password }
+  const [resettingPwd, setResettingPwd] = useState(false);
 
   // Database Explorer State
   const [selectedTable, setSelectedTable] = useState('classrooms');
@@ -272,6 +278,39 @@ export default function AdminPage() {
     }
   };
 
+  // Reset Pre-Admin or User Password
+  const handleResetCredentialPassword = async (e) => {
+    e.preventDefault();
+    if (!resetTarget || !resetTarget.password.trim() || resetTarget.password.trim().length < 4) {
+      setError('New password must be at least 4 characters long.');
+      return;
+    }
+
+    setResettingPwd(true);
+    setError(null);
+    const endpoint =
+      resetTarget.role === 'pre_admin' ? '/api/admin/pre-admins' : '/api/admin/users';
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: resetTarget.id,
+          password: resetTarget.password.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to reset password');
+      setResetTarget(null);
+      fetchLoginsData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setResettingPwd(false);
+    }
+  };
+
   if (checkingAuth) {
     return (
       <div className="loading-container">
@@ -469,8 +508,37 @@ export default function AdminPage() {
                             </div>
                             <span className="assigned-classroom-name">Room: {pa.classrooms?.name}</span>
                             <span className="plain-pwd text-muted">Password: <code className="pwd-text">{pa.password}</code></span>
+                            {resetTarget?.role === 'pre_admin' && resetTarget.id === pa.id && (
+                              <form onSubmit={handleResetCredentialPassword} className="inline-reset-form">
+                                <input
+                                  type="text"
+                                  placeholder="New password (min 4 chars)"
+                                  value={resetTarget.password}
+                                  onChange={e => setResetTarget({ ...resetTarget, password: e.target.value })}
+                                  className="form-input inline-reset-input"
+                                  required
+                                  minLength={4}
+                                />
+                                <button type="submit" disabled={resettingPwd} className="inline-save-btn" title="Save new password">
+                                  {resettingPwd ? <Loader2 className="animate-spin" size={13} /> : <Check size={13} />}
+                                </button>
+                                <button type="button" onClick={() => setResetTarget(null)} className="inline-cancel-btn" title="Cancel">
+                                  <X size={13} />
+                                </button>
+                              </form>
+                            )}
                           </div>
-                          <button onClick={() => handleDeletePreAdmin(pa.id)} className="delete-cred-btn"><Trash2 size={14} /></button>
+                          <div className="cred-actions">
+                            <button
+                              type="button"
+                              onClick={() => setResetTarget({ role: 'pre_admin', id: pa.id, password: '' })}
+                              className="reset-cred-btn"
+                              title="Reset Pre-Admin Password"
+                            >
+                              <KeyRound size={14} />
+                            </button>
+                            <button onClick={() => handleDeletePreAdmin(pa.id)} className="delete-cred-btn" title="Delete Pre-Admin"><Trash2 size={14} /></button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -540,8 +608,37 @@ export default function AdminPage() {
                               {u.email && <span className="identifier-badge">Email: {u.email}</span>}
                             </div>
                             <span className="plain-pwd text-muted">Password: <code className="pwd-text">{u.password}</code></span>
+                            {resetTarget?.role === 'user' && resetTarget.id === u.id && (
+                              <form onSubmit={handleResetCredentialPassword} className="inline-reset-form">
+                                <input
+                                  type="text"
+                                  placeholder="New password (min 4 chars)"
+                                  value={resetTarget.password}
+                                  onChange={e => setResetTarget({ ...resetTarget, password: e.target.value })}
+                                  className="form-input inline-reset-input"
+                                  required
+                                  minLength={4}
+                                />
+                                <button type="submit" disabled={resettingPwd} className="inline-save-btn" title="Save new password">
+                                  {resettingPwd ? <Loader2 className="animate-spin" size={13} /> : <Check size={13} />}
+                                </button>
+                                <button type="button" onClick={() => setResetTarget(null)} className="inline-cancel-btn" title="Cancel">
+                                  <X size={13} />
+                                </button>
+                              </form>
+                            )}
                           </div>
-                          <button onClick={() => handleDeleteUser(u.id)} className="delete-cred-btn"><Trash2 size={14} /></button>
+                          <div className="cred-actions">
+                            <button
+                              type="button"
+                              onClick={() => setResetTarget({ role: 'user', id: u.id, password: '' })}
+                              className="reset-cred-btn"
+                              title="Reset User Password"
+                            >
+                              <KeyRound size={14} />
+                            </button>
+                            <button onClick={() => handleDeleteUser(u.id)} className="delete-cred-btn" title="Delete User"><Trash2 size={14} /></button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -878,6 +975,70 @@ export default function AdminPage() {
 
         .plain-pwd {
           font-size: 0.8rem;
+        }
+
+        .cred-actions {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+        }
+
+        .reset-cred-btn {
+          background: transparent;
+          border: 1px solid rgba(6, 182, 212, 0.2);
+          color: var(--accent-secondary);
+          width: 28px;
+          height: 28px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: var(--radius-md);
+          cursor: pointer;
+          transition: all var(--transition-fast);
+        }
+
+        .reset-cred-btn:hover {
+          background: var(--accent-secondary);
+          color: var(--bg-primary);
+          border-color: var(--accent-secondary);
+        }
+
+        .inline-reset-form {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          margin-top: 6px;
+        }
+
+        .inline-reset-input {
+          padding: 5px 8px;
+          font-size: 0.78rem;
+          height: 28px;
+          min-width: 150px;
+        }
+
+        .inline-save-btn, .inline-cancel-btn {
+          width: 28px;
+          height: 28px;
+          border-radius: var(--radius-sm);
+          border: 1px solid var(--glass-border);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+
+        .inline-save-btn {
+          background: rgba(16, 185, 129, 0.15);
+          color: var(--success);
+          border-color: var(--success-glow);
+        }
+
+        .inline-cancel-btn {
+          background: transparent;
+          color: var(--text-muted);
         }
 
         .delete-cred-btn {

@@ -108,8 +108,15 @@ export default function LoginPage() {
           <p className="text-secondary">
             Sign in to access your dashboard or view schedules.
           </p>
-          {showForgot && <ForgotPasswordForm onClose={() => setShowForgot(false)} />}
         </div>
+
+        {showForgot && (
+          <ForgotPasswordForm
+            initialRole={activeTab}
+            contactInfo={contactInfo}
+            onClose={() => setShowForgot(false)}
+          />
+        )}
 
         {/* Tab Controls */}
         <div className="role-tabs">

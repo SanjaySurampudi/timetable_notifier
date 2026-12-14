@@ -69,6 +69,40 @@ export async function POST(request) {
   }
 }
 
+// PATCH /api/admin/pre-admins - Reset pre-admin password
+export async function PATCH(request) {
+  try {
+    const session = await getSession(request);
+    if (!session || session.role !== 'admin') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const { id, password } = body;
+
+    if (!id) {
+      return NextResponse.json({ error: 'Pre-Admin ID is required' }, { status: 400 });
+    }
+
+    if (!password || password.trim().length < 4) {
+      return NextResponse.json({ error: 'New password must be at least 4 characters' }, { status: 400 });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data, error } = await supabaseAdmin
+      .from('pre_admins')
+      .update({ password: password.trim() })
+      .eq('id', id)
+      .select();
+
+    if (error) throw error;
+    return NextResponse.json({ preAdmin: data[0], message: 'Pre-Admin password reset successfully' }, { status: 200 });
+  } catch (error) {
+    console.error('Error resetting pre-admin password:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
 // DELETE /api/admin/pre-admins - Delete pre-admin mapping
 export async function DELETE(request) {
   try {

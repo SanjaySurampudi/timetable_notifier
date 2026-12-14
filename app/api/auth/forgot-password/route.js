@@ -1,53 +1,129 @@
 // app/api/auth/forgot-password/route.js
 import { NextResponse } from 'next/server';
-import { getSupabaseAdmin } from '@/lib/supabase';
+import { supabase, getSupabaseAdmin } from '@/lib/supabase';
+
+const VALID_ROLES = ['user', 'pre_admin', 'admin'];
+
+async function findAccountByIdentifier(supabaseAdmin, table, identifier) {
+  const { data: byRoll } = await supabaseAdmin
+    .from(table)
+    .select('id, email, roll_number')
+    .eq('roll_number', identifier)
+    .limit(1);
+
+  if (byRoll && byRoll.length > 0) {
+    return byRoll[0];
+  }
+
+  const { data: byEmail } = await supabaseAdmin
+    .from(table)
+    .select('id, email, roll_number')
+    .eq('email', identifier)
+    .limit(1);
+
+  if (byEmail && byEmail.length > 0) {
+    return byEmail[0];
+  }
+
+  return null;
+}
 
 export async function POST(request) {
   try {
-    const { identifier } = await request.json();
+    const body = await request.json();
+    const role = VALID_ROLES.includes(body.role) ? body.role : 'user';
+    const identifier = (body.identifier || '').trim();
+
     if (!identifier) {
-      return NextResponse.json({ error: 'Email or Roll number is required' }, { status: 400 });
+      return NextResponse.json(
+        {
+          error:
+            role === 'admin'
+              ? 'Admin email address is required'
+              : 'Roll number or college email is required',
+        },
+        { status: 400 }
+      );
     }
 
+    // 1. Admin Role -> Supabase Auth Password Recovery Email
+    if (role === 'admin') {
+      if (!identifier.includes('@')) {
+        return NextResponse.json(
+          { error: 'Please enter a valid admin email address' },
+          { status: 400 }
+        );
+      }
+
+      const origin =
+        request.headers.get('origin') ||
+        new URL(request.url).origin;
+
+      const { error } = await supabase.auth.resetPasswordForEmail(identifier, {
+        redirectTo: `${origin}/reset-password`,
+      });
+
+      if (error) {
+        console.error('[Forgot Password][Admin] Supabase error:', error.message);
+        if (error.status === 429) {
+          return NextResponse.json(
+            { error: 'Too many reset requests. Please wait a moment and try again.' },
+            { status: 429 }
+          );
+        }
+      }
+
+      return NextResponse.json(
+        {
+          success: true,
+          role: 'admin',
+          message:
+            'If an admin account is registered with that email, a password reset link has been sent to your inbox.',
+        },
+        { status: 200 }
+      );
+    }
+
+    // 2. Pre-Admin or Standard User -> Verify account & log reset request for Admin
     const supabaseAdmin = getSupabaseAdmin();
-    let found = false;
-    let foundRole = '';
+    const table = role === 'pre_admin' ? 'pre_admins' : 'users';
+    const roleLabel = role === 'pre_admin' ? 'Pre-Admin' : 'User';
 
-    // 1. Check in pre_admins
-    const { data: paData } = await supabaseAdmin
-      .from('pre_admins')
-      .select('email, roll_number')
-      .or(`roll_number.eq."${identifier}",email.eq."${identifier}"`)
-      .limit(1);
+    const account = await findAccountByIdentifier(supabaseAdmin, table, identifier);
 
-    if (paData && paData.length > 0) {
-      found = true;
-      foundRole = 'pre_admin';
-    }
+    if (account) {
+      const displayName = account.roll_number || account.email || identifier;
+      const contactEmail =
+        account.email ||
+        (identifier.includes('@') ? identifier : 'not-provided@college.edu');
 
-    // 2. Check in users
-    if (!found) {
-      const { data: uData } = await supabaseAdmin
-        .from('users')
-        .select('email, roll_number')
-        .or(`roll_number.eq."${identifier}",email.eq."${identifier}"`)
-        .limit(1);
+      const { error: reqErr } = await supabaseAdmin.from('requests').insert([
+        {
+          name: displayName,
+          email: contactEmail,
+          classroom: `Password Reset (${roleLabel})`,
+          message: `Password reset requested via Login Portal for ${roleLabel} account (${identifier}).`,
+          status: 'pending',
+        },
+      ]);
 
-      if (uData && uData.length > 0) {
-        found = true;
-        foundRole = 'user';
+      if (reqErr) {
+        console.error(`[Forgot Password][${roleLabel}] Failed to create request:`, reqErr);
       }
     }
 
-    // 3. Log reset request
-    console.log(`[Forgot Password] Requested for identifier: "${identifier}". Found: ${found} (Role: ${foundRole})`);
+    console.log(
+      `[Forgot Password] Role: ${role}, Identifier: "${identifier}", Found: ${Boolean(account)}`
+    );
 
-    // Return a generic success message to prevent user enumeration
-    return NextResponse.json({
-      success: true,
-      message: 'If the identifier exists in our database, a password reset link/instructions have been sent to the associated email.'
-    }, { status: 200 });
-
+    return NextResponse.json(
+      {
+        success: true,
+        role,
+        message: `If a ${roleLabel} account matches "${identifier}", a password reset request has been submitted to the administrator.`,
+      },
+      { status: 200 }
+    );
   } catch (error) {
     console.error('[Forgot Password Error]:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
